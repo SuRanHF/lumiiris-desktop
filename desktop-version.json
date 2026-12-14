@@ -1,0 +1,16 @@
+{
+  "versionCode": 136,
+  "versionName": "1.3.6",
+  "minSupportedVersionCode": 1,
+  "forceUpdate": false,
+  "changelog": "璃瞳桌面端 v1.3.6 正式版（提供标准安装包与便携单文件版，支持原地覆盖升级）：\n- ci(release): support GITEE_TOKEN HTTPS sync, retry fallback, and always trigger on dev push (493ca6d)\n- feat(release,installer): add Inno Setup installer, .lumi launch assoc, and dev/main auto-release with Gitee sync (d92e613)\n- fix(storage,ci): serialize atomic project saves to prevent CI file-lock race and add architecture/spec docs (e8fb227)\n- feat: initial open-source release v1.3.6 (GPL-3.0) (9475651)\n备用天翼云盘链接：https://cloud.189.cn/web/share?code=NRfquinUjm6r（提取码：9tv6）",
+  "apkUrl": "",
+  "windowsInstallerUrl": "https://github.com/SuRanHF/lumiiris-desktop/releases/download/v1.3.6/LumiIrisStudio-v1.3.6-win-x64-Setup.exe",
+  "fallbackWindowsUrl": "https://ghfast.top/https://github.com/SuRanHF/lumiiris-desktop/releases/download/v1.3.6/LumiIrisStudio-v1.3.6-win-x64-Setup.exe",
+  "externalPageUrl": "https://cloud.189.cn/web/share?code=NRfquinUjm6r",
+  "accessCode": "9tv6",
+  "macDmgUrl": "",
+  "sha256": "4eac1602ee38511d0a351b5cb396d3315793dcf72c66c6099dea30ef368b6a48",
+  "fileSizeBytes": 53907758,
+  "publishedAt": "2026-12-14T16:56:15+08:00"
+}
