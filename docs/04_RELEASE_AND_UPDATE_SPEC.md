@@ -11,7 +11,7 @@
 | 推送到 **`dev`** 分支 / `v*-beta.*` 标签 / 手动选 `beta` | 测试通道 (`beta`) | 覆盖更新本仓库唯一滚动预发布 **`beta-latest`（Pre-release）**，不刷屏正式版本列表 | 自动同步 `desktop-version.json` / `notices.json` 至 Gitee `wanoujj/lumiiris-desktop-releases` 的 **`dev`** 分支 |
 | 推送正式标签 **`vX.Y.Z`** / 手动选 `official` | 正式通道 (`official`) | 发布本仓库正式 **GitHub Release (`vX.Y.Z`, Latest)**，同步写回 `main` 分支清单 | 自动同步 `desktop-version.json` / `notices.json` / `README.md` 与 `vX.Y.Z` 标签至 Gitee **`main`** 分支 |
 
-> **如何配置 Gitee 自动同步**：在本仓库 **Settings → Secrets and variables → Actions** 中配置一次 `GITEE_SSH_KEY`（对应 `wanoujj/lumiiris-desktop-releases` 的推送 SSH 私钥）即可；未配置时流水线自动跳过同步步骤，不影响 GitHub Release 发布。
+> **如何配置 Gitee 自动同步**：推荐在本仓库 **Settings → Secrets and variables → Actions** 中配置 `GITEE_TOKEN`（Gitee 私人令牌，走 443 端口 HTTPS，避免海外 Runner 连 Gitee 22 端口被跨境拦截）；同时也兼容 `GITEE_SSH_KEY`（SSH 3 次重试），两者均未配置或遇到跨境网络波动时不影响 GitHub Release 正常发布。
 
 ## 2. 双发行形态（Setup 标准安装包 + Portable 便携单文件）
 
