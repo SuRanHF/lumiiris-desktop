@@ -7,9 +7,6 @@ on:
     tags:
       - 'v*'
       - 'test-*'
-    paths-ignore:
-      - 'desktop-version.json'
-      - 'notices.json'
   workflow_dispatch:
     inputs:
       channel:
@@ -438,9 +435,12 @@ jobs:
             Write-Host "No manifest changes to commit on $env:TARGET_BRANCH."
           }
 
-      - name: Sync Manifests to Gitee Release Mirror (via GITEE_SSH_KEY)
+      - name: Sync Manifests to Gitee Release Mirror (GITEE_TOKEN HTTPS / GITEE_SSH_KEY)
+        id: gitee_sync
+        continue-on-error: true
         shell: pwsh
         env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
           GITEE_SSH_KEY: ${{ secrets.GITEE_SSH_KEY }}
           CHANNEL: ${{ steps.meta.outputs.channel }}
           TARGET_BRANCH: ${{ steps.meta.outputs.target_branch }}
@@ -449,73 +449,105 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
           SETUP_NAME: ${{ steps.meta.outputs.setup_name }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          if ([string]::IsNullOrWhiteSpace($env:GITEE_SSH_KEY)) {
-            Write-Host "GITEE_SSH_KEY secret is not configured; skipping Gitee mirror sync."
+          $ErrorActionPreference = 'Continue'
+          $hasToken = -not [string]::IsNullOrWhiteSpace($env:GITEE_TOKEN)
+          $hasSsh = -not [string]::IsNullOrWhiteSpace($env:GITEE_SSH_KEY)
+          if (-not $hasToken -and -not $hasSsh) {
+            Write-Host "Neither GITEE_TOKEN nor GITEE_SSH_KEY is configured; skipping Gitee mirror sync."
+            "status=skipped" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
             exit 0
           }
 
-          $sshDir = Join-Path $env:RUNNER_TEMP "gitee_ssh"
-          New-Item -ItemType Directory -Force -Path $sshDir | Out-Null
-          $keyPath = Join-Path $sshDir "id_gitee"
-          $knownHosts = Join-Path $sshDir "known_hosts"
-
           $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-          $normalizedKey = ($env:GITEE_SSH_KEY -replace "`r`n", "`n").TrimEnd() + "`n"
-          [System.IO.File]::WriteAllText($keyPath, $normalizedKey, $utf8NoBom)
-          icacls $keyPath /inheritance:r /grant:r "$($env:USERNAME):(R)" | Out-Null
-
-          $keyPosix = $keyPath -replace '\\', '/'
-          $knownPosix = $knownHosts -replace '\\', '/'
-          $env:GIT_SSH_COMMAND = "ssh -i `"$keyPosix`" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=`"$knownPosix`""
-
+          $sshDir = Join-Path $env:RUNNER_TEMP "gitee_ssh"
           $mirrorDir = Join-Path $env:RUNNER_TEMP "gitee_mirror"
-          if (Test-Path $mirrorDir) { Remove-Item -Recurse -Force $mirrorDir }
 
-          git clone git@gitee.com:wanoujj/lumiiris-desktop-releases.git $mirrorDir
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          function Invoke-GitWithRetry([scriptblock]$Action, [string]$Label) {
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              & $Action
+              if ($LASTEXITCODE -eq 0) { return $true }
+              Write-Host "[$Label] attempt $attempt/3 failed (exit=$LASTEXITCODE), retrying..."
+              Start-Sleep -Seconds (4 * $attempt)
+            }
+            return $false
+          }
 
-          Push-Location $mirrorDir
           try {
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-            $branchExists = git ls-remote --heads origin $env:TARGET_BRANCH
-            if ($branchExists) {
-              git checkout -B $env:TARGET_BRANCH "origin/$env:TARGET_BRANCH"
+            $cloneUrl = ""
+            if ($hasToken) {
+              Write-Host "Using Gitee HTTPS (port 443) via GITEE_TOKEN..."
+              $cloneUrl = "https://oauth2:$($env:GITEE_TOKEN.Trim())@gitee.com/wanoujj/lumiiris-desktop-releases.git"
             } else {
-              git checkout -B $env:TARGET_BRANCH
+              Write-Host "Using Gitee SSH via GITEE_SSH_KEY (Tip: add GITEE_TOKEN secret to use port 443 HTTPS if port 22 is blocked)..."
+              New-Item -ItemType Directory -Force -Path $sshDir | Out-Null
+              $keyPath = Join-Path $sshDir "id_gitee"
+              $knownHosts = Join-Path $sshDir "known_hosts"
+              $normalizedKey = ($env:GITEE_SSH_KEY -replace "`r`n", "`n").TrimEnd() + "`n"
+              [System.IO.File]::WriteAllText($keyPath, $normalizedKey, $utf8NoBom)
+              icacls $keyPath /inheritance:r /grant:r "$($env:USERNAME):(R)" | Out-Null
+              $keyPosix = $keyPath -replace '\\', '/'
+              $knownPosix = $knownHosts -replace '\\', '/'
+              $env:GIT_SSH_COMMAND = "ssh -i `"$keyPosix`" -o ConnectTimeout=20 -o ConnectionAttempts=2 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=`"$knownPosix`""
+              $cloneUrl = "git@gitee.com:wanoujj/lumiiris-desktop-releases.git"
             }
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-            Copy-Item (Join-Path $env:GITHUB_WORKSPACE "publish/dist/desktop-version.json") "desktop-version.json" -Force
-            Copy-Item (Join-Path $env:GITHUB_WORKSPACE "publish/dist/notices.json") "notices.json" -Force
+            $cloned = Invoke-GitWithRetry {
+              if (Test-Path $mirrorDir) { Remove-Item -Recurse -Force $mirrorDir }
+              git clone --depth 1 $cloneUrl $mirrorDir
+            } "gitee-clone"
 
-            if ($env:CHANNEL -eq 'official' -and (Test-Path "README.md")) {
-              $readme = Get-Content "README.md" -Raw -Encoding UTF8
-              $readme = [regex]::Replace($readme, 'LumiIrisStudio-v[0-9]+\.[0-9]+\.[0-9]+[^\s`）)]*\.exe', $env:SETUP_NAME)
-              [System.IO.File]::WriteAllText((Join-Path $mirrorDir "README.md"), $readme, $utf8NoBom)
-              git add README.md
+            if (-not $cloned) {
+              Write-Warning "Failed to reach Gitee after 3 attempts (cross-border network reset). GitHub Release succeeded; configure GITEE_TOKEN for HTTPS 443 reliability."
+              "status=failed_network" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+              exit 1
             }
 
-            git add desktop-version.json notices.json
-            git diff --cached --quiet
-            if ($LASTEXITCODE -ne 0) {
-              git commit -m "chore(release): sync $env:CHANNEL v$env:DISPLAY_VERSION from lumiiris-desktop"
+            Push-Location $mirrorDir
+            try {
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+              $branchExists = git ls-remote --heads origin $env:TARGET_BRANCH
+              if ($branchExists) {
+                git fetch origin "$($env:TARGET_BRANCH):refs/remotes/origin/$($env:TARGET_BRANCH)" --depth 1
+                git checkout -B $env:TARGET_BRANCH "origin/$env:TARGET_BRANCH"
+              } else {
+                git checkout -B $env:TARGET_BRANCH
+              }
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            }
 
-            git push origin "HEAD:$env:TARGET_BRANCH"
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              Copy-Item (Join-Path $env:GITHUB_WORKSPACE "publish/dist/desktop-version.json") "desktop-version.json" -Force
+              Copy-Item (Join-Path $env:GITHUB_WORKSPACE "publish/dist/notices.json") "notices.json" -Force
 
-            if ($env:CHANNEL -eq 'official') {
-              git tag -f $env:RELEASE_TAG
-              git push origin "refs/tags/$env:RELEASE_TAG" --force
-              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              if ($env:CHANNEL -eq 'official' -and (Test-Path "README.md")) {
+                $readme = Get-Content "README.md" -Raw -Encoding UTF8
+                $readme = [regex]::Replace($readme, 'LumiIrisStudio-v[0-9]+\.[0-9]+\.[0-9]+[^\s`）)]*\.exe', $env:SETUP_NAME)
+                [System.IO.File]::WriteAllText((Join-Path $mirrorDir "README.md"), $readme, $utf8NoBom)
+                git add README.md
+              }
+
+              git add desktop-version.json notices.json
+              git diff --cached --quiet
+              if ($LASTEXITCODE -ne 0) {
+                git commit -m "chore(release): sync $env:CHANNEL v$env:DISPLAY_VERSION from lumiiris-desktop"
+                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              }
+
+              $pushed = Invoke-GitWithRetry { git push origin "HEAD:$env:TARGET_BRANCH" } "gitee-push-branch"
+              if (-not $pushed) { exit 1 }
+
+              if ($env:CHANNEL -eq 'official') {
+                git tag -f $env:RELEASE_TAG
+                $pushedTag = Invoke-GitWithRetry { git push origin "refs/tags/$env:RELEASE_TAG" --force } "gitee-push-tag"
+                if (-not $pushedTag) { exit 1 }
+              }
+
+              "status=synced" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+              Write-Host "Successfully synced $env:CHANNEL manifests to Gitee wanoujj/lumiiris-desktop-releases ($env:TARGET_BRANCH)."
+            } finally {
+              Pop-Location
             }
-            Write-Host "Successfully synced $env:CHANNEL manifests to Gitee wanoujj/lumiiris-desktop-releases ($env:TARGET_BRANCH)."
           } finally {
-            Pop-Location
             Remove-Item -Recurse -Force $sshDir -ErrorAction SilentlyContinue
             Remove-Item -Recurse -Force $mirrorDir -ErrorAction SilentlyContinue
           }
@@ -540,12 +572,19 @@ jobs:
           PORTABLE_MB: ${{ steps.manifest.outputs.portable_mb }}
           SETUP_SHA: ${{ steps.manifest.outputs.setup_sha }}
           PORTABLE_SHA: ${{ steps.manifest.outputs.portable_sha }}
+          GITEE_STATUS: ${{ steps.gitee_sync.outputs.status }}
         run: |
+          $giteeLabel = switch ($env:GITEE_STATUS) {
+            'synced' { '已自动同步至 Gitee (`wanoujj/lumiiris-desktop-releases`)' }
+            'skipped' { '未配置 `GITEE_TOKEN` / `GITEE_SSH_KEY`，已跳过' }
+            default { 'Gitee 跨境连接波动未成功（建议在 Secrets 配置 `GITEE_TOKEN` 走 443 端口 HTTPS）' }
+          }
           $summaryLines = @(
             "### 璃瞳 · LumiIris Studio 桌面端自动发布完成 (``$env:CHANNEL`` · ``v$env:DISPLAY_VERSION``)",
             "",
             "- **GitHub Release**：https://github.com/$env:REPO/releases/tag/$env:RELEASE_TAG",
             "- **标准安装包**：``$env:SETUP_NAME`` (``$env:SETUP_MB MiB``, SHA-256: ``$env:SETUP_SHA``)",
-            "- **便携单文件版**：``$env:PORTABLE_NAME`` (``$env:PORTABLE_MB MiB``, SHA-256: ``$env:PORTABLE_SHA``)"
+            "- **便携单文件版**：``$env:PORTABLE_NAME`` (``$env:PORTABLE_MB MiB``, SHA-256: ``$env:PORTABLE_SHA``)",
+            "- **Gitee 同步**：$giteeLabel"
           )
           ($summaryLines -join "`n") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
