@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RootNamespace>LumiIris.Desktop</RootNamespace>
+    <AssemblyName>LumiIrisStudio</AssemblyName>
+    <Version>1.3.6</Version>
+    <ApplicationIcon>Assets\app_icon.ico</ApplicationIcon>
+    <Product>璃瞳 · LumiIris Studio</Product>
+    <Company>LumiIris Studio</Company>
+    <Description>璃瞳 LumiIris Studio — BJD 眼珠高精度物理排版与展示色卡桌面工作台</Description>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);WINDOWS_PRINT</DefineConstants>
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\app_icon.ico" LogicalName="assets/app_icon.ico" />
+    <EmbeddedResource Include="Assets\app_icon.png" LogicalName="assets/app_icon.png" />
+    <EmbeddedResource Include="wwwroot\**\*" LogicalName="wwwroot\%(RecursiveDir)%(Filename)%(Extension)" Condition="Exists('wwwroot')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <PackageReference Include="System.Drawing.Common" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LumiIris.Core\LumiIris.Core.csproj" />
+  </ItemGroup>
+</Project>

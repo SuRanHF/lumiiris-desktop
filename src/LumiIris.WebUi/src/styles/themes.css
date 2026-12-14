@@ -1,0 +1,455 @@
+@import "tailwindcss";
+
+:root {
+  --font-sans: "Inter", "Microsoft YaHei UI", "PingFang SC", system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+
+  --frame-pad: 0px;
+  --frame-bg: #fafafa;
+  --frame-halo: transparent;
+  --stage-bg: #ffffff;
+  --stage-border: #e4e4e7;
+  --stage-radius: 0px;
+  --stage-shadow: none;
+
+  --sidebar-bg: #ffffff;
+  --surface: #ffffff;
+  --surface-muted: #f4f4f5;
+  --surface-hover: #f4f4f5;
+  --surface-active: #09090b;
+  --surface-active-fg: #fafafa;
+
+  --border-subtle: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --ring-focus: #18181b;
+
+  --text-primary: #09090b;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+
+  --accent: #09090b;
+  --accent-fg: #ffffff;
+  --accent-soft: #f4f4f5;
+  --accent-soft-fg: #18181b;
+  --accent-glow: rgba(9, 9, 11, 0.20);
+  --accent-live: #10a37f;
+
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --radius-pill: 9999px;
+
+  --dock-bg: rgba(255, 255, 255, 0.92);
+  --dock-border: #e4e4e7;
+  --dock-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.12);
+  --canvas-bg: #f4f4f5;
+}
+
+/* =========================================================
+   THEME 1: REUI 极简风 (Engineering Grid, 1px Crisp Zinc)
+   ========================================================= */
+html[data-ui-style="REUI"][data-color-mode="light"] {
+  --frame-pad: 0px;
+  --frame-bg: #f4f4f5;
+  --stage-bg: #ffffff;
+  --stage-border: #e4e4e7;
+  --stage-radius: 0px;
+  --stage-shadow: none;
+  --sidebar-bg: #fafafa;
+  --surface: #ffffff;
+  --surface-muted: #f4f4f5;
+  --surface-hover: #ececf0;
+  --surface-active: #09090b;
+  --surface-active-fg: #ffffff;
+  --border-subtle: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --text-primary: #09090b;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+  --accent: #09090b;
+  --accent-fg: #ffffff;
+  --accent-soft: #f4f4f5;
+  --accent-soft-fg: #09090b;
+  --accent-glow: rgba(9, 9, 11, 0.18);
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --dock-bg: rgba(255, 255, 255, 0.95);
+  --dock-border: #d4d4d8;
+  --dock-shadow: 0 6px 20px -4px rgba(9, 9, 11, 0.12);
+  --canvas-bg: #f4f4f5;
+}
+
+html[data-ui-style="REUI"][data-color-mode="dark"] {
+  --frame-pad: 0px;
+  --frame-bg: #09090b;
+  --stage-bg: #0f0f12;
+  --stage-border: #27272a;
+  --stage-radius: 0px;
+  --stage-shadow: none;
+  --sidebar-bg: #09090b;
+  --surface: #141417;
+  --surface-muted: #18181b;
+  --surface-hover: #27272a;
+  --surface-active: #fafafa;
+  --surface-active-fg: #09090b;
+  --border-subtle: #27272a;
+  --border-strong: #3f3f46;
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent: #fafafa;
+  --accent-fg: #09090b;
+  --accent-soft: #27272a;
+  --accent-soft-fg: #fafafa;
+  --accent-glow: rgba(250, 250, 250, 0.18);
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --dock-bg: rgba(20, 20, 23, 0.94);
+  --dock-border: #3f3f46;
+  --dock-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.55);
+  --canvas-bg: #0c0c0e;
+}
+
+/* =========================================================
+   THEME 2: CLAUDE CODE 风 (Terminal-Editorial, Warm Parchment)
+   ========================================================= */
+html[data-ui-style="CLAUDE_CODE"][data-color-mode="light"] {
+  --font-display: "Georgia", "Noto Serif SC", "Songti SC", "Microsoft YaHei UI", serif;
+  --frame-pad: 6px;
+  --frame-bg: #ece8de;
+  --stage-bg: #faf8f2;
+  --stage-border: rgba(20, 20, 19, 0.13);
+  --stage-radius: 12px;
+  --stage-shadow: 0 2px 6px rgba(20, 20, 19, 0.06), 0 10px 26px -12px rgba(20, 20, 19, 0.10);
+  --sidebar-bg: #f3f0e7;
+  --surface: #ffffff;
+  --surface-muted: #ebe6da;
+  --surface-hover: #e5dfd0;
+  --surface-active: #d97757;
+  --surface-active-fg: #ffffff;
+  --border-subtle: rgba(20, 20, 19, 0.10);
+  --border-strong: rgba(20, 20, 19, 0.20);
+  --text-primary: #141413;
+  --text-secondary: #5c5a54;
+  --text-muted: #848178;
+  --accent: #d97757;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(217, 119, 87, 0.14);
+  --accent-soft-fg: #b85838;
+  --accent-glow: rgba(217, 119, 87, 0.34);
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --dock-bg: rgba(250, 248, 242, 0.95);
+  --dock-border: rgba(20, 20, 19, 0.13);
+  --dock-shadow: 0 10px 26px -6px rgba(20, 20, 19, 0.14);
+  --canvas-bg: #f3f0e6;
+}
+
+html[data-ui-style="CLAUDE_CODE"][data-color-mode="dark"] {
+  --font-display: "Georgia", "Noto Serif SC", "Songti SC", "Microsoft YaHei UI", serif;
+  --frame-pad: 6px;
+  --frame-bg: #141413;
+  --stage-bg: #1e1d1a;
+  --stage-border: rgba(255, 248, 235, 0.11);
+  --stage-radius: 12px;
+  --stage-shadow: 0 14px 34px rgba(0, 0, 0, 0.48);
+  --sidebar-bg: #171614;
+  --surface: #252420;
+  --surface-muted: #2d2b26;
+  --surface-hover: #35332d;
+  --surface-active: #da7756;
+  --surface-active-fg: #ffffff;
+  --border-subtle: rgba(255, 248, 235, 0.09);
+  --border-strong: rgba(255, 248, 235, 0.18);
+  --text-primary: #f3f1eb;
+  --text-secondary: #b5b2a8;
+  --text-muted: #7c7970;
+  --accent: #da7756;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(218, 119, 86, 0.20);
+  --accent-soft-fg: #f09778;
+  --accent-glow: rgba(218, 119, 86, 0.36);
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --dock-bg: rgba(30, 29, 26, 0.94);
+  --dock-border: rgba(255, 248, 235, 0.14);
+  --dock-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  --canvas-bg: #181715;
+}
+
+/* =========================================================
+   THEME 3: ANTIGRAVITY 反重力风 (Clean Edge-to-Edge Slate + Floating Workspace Panels + Bottom Dock)
+   ========================================================= */
+html[data-ui-style="ANTIGRAVITY"][data-color-mode="light"] {
+  --frame-pad: 0px;
+  --frame-bg: #eef1f5;
+  --frame-halo: transparent;
+  --stage-bg: #eef1f5;
+  --stage-border: transparent;
+  --stage-radius: 0px;
+  --stage-shadow: none;
+  --sidebar-bg: #ffffff;
+  --surface: #ffffff;
+  --surface-muted: #f2f4f8;
+  --surface-hover: #e7ebf2;
+  --surface-active: #2563eb;
+  --surface-active-fg: #ffffff;
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent: #2563eb;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(37, 99, 235, 0.10);
+  --accent-soft-fg: #1d4ed8;
+  --accent-glow: transparent;
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --dock-bg: rgba(255, 255, 255, 0.94);
+  --dock-border: rgba(15, 23, 42, 0.10);
+  --dock-shadow: 0 2px 8px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --canvas-bg: #e7ebf1;
+}
+
+html[data-ui-style="ANTIGRAVITY"][data-color-mode="dark"] {
+  --frame-pad: 0px;
+  --frame-bg: #0c0f14;
+  --frame-halo: transparent;
+  --stage-bg: #0c0f14;
+  --stage-border: transparent;
+  --stage-radius: 0px;
+  --stage-shadow: none;
+  --sidebar-bg: #141821;
+  --surface: #141821;
+  --surface-muted: #1b212d;
+  --surface-hover: #232b3a;
+  --surface-active: #3b82f6;
+  --surface-active-fg: #ffffff;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #8b99b5;
+  --accent: #3b82f6;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(59, 130, 246, 0.18);
+  --accent-soft-fg: #93c5fd;
+  --accent-glow: transparent;
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --dock-bg: rgba(20, 24, 33, 0.94);
+  --dock-border: rgba(255, 255, 255, 0.10);
+  --dock-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+  --canvas-bg: #0f131b;
+}
+
+/* =========================================================
+   THEME 4: CODEX / CHATGPT 素雅风 (Flush Left Sidebar + Quiet Borderless Stage)
+   ========================================================= */
+html[data-ui-style="CODEX"][data-color-mode="light"] {
+  --frame-pad: 0px;
+  --frame-bg: #f9f9f9;
+  --stage-bg: #ffffff;
+  --stage-border: transparent;
+  --stage-radius: 0px;
+  --stage-shadow: none;
+  --sidebar-bg: #f9f9f9;
+  --surface: #ffffff;
+  --surface-muted: #f3f3f3;
+  --surface-hover: #ebebeb;
+  --surface-active: #0d0d0d;
+  --surface-active-fg: #ffffff;
+  --border-subtle: rgba(0, 0, 0, 0.06);
+  --border-strong: rgba(0, 0, 0, 0.12);
+  --text-primary: #0d0d0d;
+  --text-secondary: #5d5d5d;
+  --text-muted: #8f8f8f;
+  --accent: #0d0d0d;
+  --accent-fg: #ffffff;
+  --accent-soft: #efefef;
+  --accent-soft-fg: #0d0d0d;
+  --accent-glow: rgba(16, 163, 127, 0.26);
+  --radius-card: 16px;
+  --radius-control: 9999px;
+  --dock-bg: rgba(255, 255, 255, 0.96);
+  --dock-border: rgba(0, 0, 0, 0.08);
+  --dock-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+  --canvas-bg: #fafafa;
+}
+
+html[data-ui-style="CODEX"][data-color-mode="dark"] {
+  --frame-pad: 0px;
+  --frame-bg: #171717;
+  --stage-bg: #212121;
+  --stage-border: transparent;
+  --stage-radius: 0px;
+  --stage-shadow: none;
+  --sidebar-bg: #171717;
+  --surface: #262626;
+  --surface-muted: #2a2a2a;
+  --surface-hover: #303030;
+  --surface-active: #ececec;
+  --surface-active-fg: #0d0d0d;
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #ececec;
+  --text-secondary: #b4b4b4;
+  --text-muted: #7d7d7d;
+  --accent: #ececec;
+  --accent-fg: #0d0d0d;
+  --accent-soft: #2f2f2f;
+  --accent-soft-fg: #ececec;
+  --accent-glow: rgba(16, 163, 127, 0.30);
+  --radius-card: 16px;
+  --radius-control: 9999px;
+  --dock-bg: rgba(33, 33, 33, 0.95);
+  --dock-border: rgba(255, 255, 255, 0.09);
+  --dock-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --canvas-bg: #1c1c1c;
+}
+
+/* Base layout styling */
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+header, aside, section, footer, nav {
+  transition: background-color 220ms ease, border-color 220ms ease, color 180ms ease;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* Clean custom range input styled identically across themes */
+input[type="range"].lumi-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].lumi-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--accent);
+  border: 2px solid var(--stage-bg);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  transition: transform 0.14s ease;
+}
+
+input[type="range"].lumi-range::-webkit-slider-thumb:hover {
+  transform: scale(1.16);
+}
+
+/* Elevated Floating Panels & Quiet Bottom Dock */
+.antigravity-island {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  will-change: transform;
+}
+
+.dock-frosted {
+  background: var(--dock-bg);
+  border: 1px solid var(--dock-border);
+  box-shadow: var(--dock-shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  will-change: transform;
+}
+
+/* Proportional Panel Typography Scaling (preserve FLIP layoutId subpixel coordinates without CSS zoom) */
+[data-panel-scale="true"] {
+  --p-scale: 1;
+}
+
+[data-panel-scale="true"] .text-\[9px\] {
+  font-size: calc(9px * var(--p-scale)) !important;
+}
+
+[data-panel-scale="true"] .text-\[9\.5px\] {
+  font-size: calc(9.5px * var(--p-scale)) !important;
+}
+
+[data-panel-scale="true"] .text-\[10px\] {
+  font-size: calc(10px * var(--p-scale)) !important;
+}
+
+[data-panel-scale="true"] .text-\[10\.5px\] {
+  font-size: calc(10.5px * var(--p-scale)) !important;
+}
+
+[data-panel-scale="true"] .text-\[11px\] {
+  font-size: calc(11px * var(--p-scale)) !important;
+}
+
+[data-panel-scale="true"] .text-\[11\.5px\] {
+  font-size: calc(11.5px * var(--p-scale)) !important;
+}
+
+[data-panel-scale="true"] .text-xs {
+  font-size: calc(12px * var(--p-scale)) !important;
+  line-height: 1.45 !important;
+}
+
+[data-panel-scale="true"] .text-\[13px\] {
+  font-size: calc(13px * var(--p-scale)) !important;
+}
+
+[data-panel-scale="true"] .text-\[13\.5px\] {
+  font-size: calc(13.5px * var(--p-scale)) !important;
+}
+
+[data-panel-scale="true"] .text-sm {
+  font-size: calc(14px * var(--p-scale)) !important;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}

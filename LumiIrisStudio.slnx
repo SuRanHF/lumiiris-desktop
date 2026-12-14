@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LumiIris.Core/LumiIris.Core.csproj" />
+    <Project Path="src/LumiIris.Desktop/LumiIris.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LumiIris.Core.Tests/LumiIris.Core.Tests.csproj" />
+  </Folder>
+</Solution>

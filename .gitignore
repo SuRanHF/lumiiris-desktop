@@ -1,0 +1,36 @@
+# .NET / WebView2 Desktop
+bin/
+obj/
+publish/
+*.user
+*.suo
+.vs/
+TestResults/
+*.log
+src/LumiIris.WebUi/node_modules/
+src/LumiIris.WebUi/tsconfig.tsbuildinfo
+src/LumiIris.Desktop/wwwroot/
+session-key.txt
+scratch/
+_legacy_kotlin/
+
+# Local private Cloud189 release scripts & notes
+_lib/
+上传到电脑端.ps1
+上传到电脑端.bat
+刷新天翼Session.ps1
+刷新天翼Session.bat
+清理测试文件.ps1
+使用说明.txt
+
+# Legacy / IDE
+.gradle/
+.idea/
+.kotlin/
+build/
+*/build/
+*/*/build/
+local.properties
+*.iml
+.DS_Store
+Thumbs.db
