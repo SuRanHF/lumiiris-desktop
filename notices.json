@@ -1,12 +1,20 @@
 {
   "notices": [
     {
+      "id": "desktop_beta_136_93ae4ed",
+      "title": "v1.3.6 测试版更新",
+      "body": "dev 测试版 (93ae4ed) 已由 CI 自动构建，提供原地覆盖安装包与便携单文件版",
+      "priority": "NORMAL",
+      "showAsModalOnStartup": false,
+      "publishedAt": "2026-12-14T16:37:42+08:00"
+    },
+    {
       "id": "desktop_beta_136_d92e613",
       "title": "v1.3.6 测试版更新",
       "body": "dev 测试版 (d92e613) 已由 CI 自动构建，提供原地覆盖安装包与便携单文件版",
       "priority": "NORMAL",
       "showAsModalOnStartup": false,
-      "publishedAt": "2026-12-14T16:30:31+08:00"
+      "publishedAt": "2026-12-14T08:30:31+00:00"
     }
   ]
 }
