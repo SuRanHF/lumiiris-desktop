@@ -381,4 +381,42 @@ public sealed class EyeLibraryAndWeightTests
             try { Directory.Delete(tempRoot, recursive: true); } catch { }
         }
     }
+
+    [Fact]
+    public async Task ProjectRepository_ConcurrentSaveProjectAsync_DoesNotThrowSharingViolation()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "lumi_concurrent_save_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var repo = new ProjectRepository(tempRoot);
+            var project = new IrisProject(
+                Id: "proj_concurrent",
+                Name: "并发写盘压测工程",
+                CreatedAtEpochMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                UpdatedAtEpochMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                Config: new LayoutConfig(),
+                Assets: Array.Empty<EyeAsset>(),
+                Plan: null);
+
+            var tasks = Enumerable.Range(0, 16)
+                .Select(i => i % 2 == 0
+                    ? repo.SaveProjectAsync(project with { Name = $"并发快照-{i}" })
+                    : Task.Run(() => repo.SaveProject(project with { Name = $"同步快照-{i}" })))
+                .ToArray();
+
+            await Task.WhenAll(tasks);
+
+            var loaded = (await repo.ListProjectsAsync()).FirstOrDefault(p => p.Id == "proj_concurrent");
+            Assert.NotNull(loaded);
+            Assert.Equal("proj_concurrent", loaded!.Id);
+            Assert.True(
+                loaded.Name.StartsWith("并发快照-", StringComparison.Ordinal) ||
+                loaded.Name.StartsWith("同步快照-", StringComparison.Ordinal));
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
 }

@@ -10,11 +10,11 @@ TestResults/
 src/LumiIris.WebUi/node_modules/
 src/LumiIris.WebUi/tsconfig.tsbuildinfo
 src/LumiIris.Desktop/wwwroot/
-session-key.txt
 scratch/
 _legacy_kotlin/
 
-# Local private Cloud189 release scripts & notes
+# Local private Cloud189 release scripts & secrets
+session-key.txt
 _lib/
 上传到电脑端.ps1
 上传到电脑端.bat
@@ -23,14 +23,7 @@ _lib/
 清理测试文件.ps1
 使用说明.txt
 
-# Legacy / IDE
-.gradle/
+# OS & Editor
 .idea/
-.kotlin/
-build/
-*/build/
-*/*/build/
-local.properties
-*.iml
 .DS_Store
 Thumbs.db

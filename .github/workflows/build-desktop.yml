@@ -5,6 +5,8 @@ on:
   push:
     branches: [ main, master ]
     tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
 
 jobs:
   test-and-publish:
@@ -35,12 +37,15 @@ jobs:
       - name: Restore & Test
         run: |
           dotnet restore LumiIrisStudio.slnx
-          dotnet test LumiIrisStudio.slnx -c Release --no-restore
+          dotnet test LumiIrisStudio.slnx -c Release --no-restore --verbosity normal
 
-      - name: Publish Self-Contained Desktop App (win-x64)
+      - name: Publish Single-File Desktop App (win-x64)
         run: >
           dotnet publish src/LumiIris.Desktop/LumiIris.Desktop.csproj
           -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
           -o publish/win-x64
 
       - name: Upload Desktop Bundle Artifact

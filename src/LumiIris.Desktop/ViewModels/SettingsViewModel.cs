@@ -65,7 +65,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         get
         {
             var ver = typeof(SettingsViewModel).Assembly.GetName().Version;
-            return ver != null ? ver.Major * 100 + ver.Minor * 10 + Math.Max(0, ver.Build) : 105;
+            return ver != null ? ver.Major * 100 + ver.Minor * 10 + Math.Max(0, ver.Build) : 136;
         }
     }
     public string CurrentVersionName
@@ -73,7 +73,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         get
         {
             var ver = typeof(SettingsViewModel).Assembly.GetName().Version;
-            return ver != null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "1.0.5";
+            return ver != null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "1.3.6";
         }
     }
 

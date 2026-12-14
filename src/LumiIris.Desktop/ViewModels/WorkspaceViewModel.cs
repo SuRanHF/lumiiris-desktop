@@ -4708,30 +4708,61 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         ScheduleAutoSave();
     }
 
+    private readonly object _autoSaveGate = new();
+
+    private void CancelPendingAutoSave()
+    {
+        lock (_autoSaveGate)
+        {
+            if (_autoSaveCts != null)
+            {
+                try { _autoSaveCts.Cancel(); } catch { }
+                _autoSaveCts.Dispose();
+                _autoSaveCts = null;
+            }
+        }
+    }
+
     private void ScheduleAutoSave()
     {
-        _autoSaveCts?.Cancel();
-        _autoSaveCts?.Dispose();
-        var cts = new CancellationTokenSource();
-        _autoSaveCts = cts;
+        CancellationTokenSource cts;
+        lock (_autoSaveGate)
+        {
+            if (_autoSaveCts != null)
+            {
+                try { _autoSaveCts.Cancel(); } catch { }
+                _autoSaveCts.Dispose();
+            }
+            cts = new CancellationTokenSource();
+            _autoSaveCts = cts;
+        }
+        var token = cts.Token;
         _ = Task.Run(async () =>
         {
             try
             {
-                await Task.Delay(650, cts.Token);
-                await FlushProjectSaveNowAsync();
+                await Task.Delay(650, token).ConfigureAwait(false);
+                if (token.IsCancellationRequested) return;
+                await _projectRepo.SaveProjectAsync(BuildProjectSnapshot()).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
+            {
+            }
+            catch (IOException)
             {
             }
         });
     }
 
-    public Task FlushProjectSaveNowAsync() => _projectRepo.SaveProjectAsync(BuildProjectSnapshot());
+    public Task FlushProjectSaveNowAsync()
+    {
+        CancelPendingAutoSave();
+        return _projectRepo.SaveProjectAsync(BuildProjectSnapshot());
+    }
 
     public void FlushProjectSaveNow()
     {
-        _autoSaveCts?.Cancel();
+        CancelPendingAutoSave();
         _projectRepo.SaveProject(BuildProjectSnapshot());
     }
 

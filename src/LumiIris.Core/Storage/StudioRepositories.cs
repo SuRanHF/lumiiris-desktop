@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 using System.Threading.Tasks;
 using LumiIris.Core.Models;
 using LumiIris.Core.Psd;
@@ -27,6 +28,7 @@ public static class StudioJson
 public sealed class ProjectRepository
 {
     private readonly string _rootDir;
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
 
     public ProjectRepository(string? rootDir = null)
     {
@@ -50,23 +52,67 @@ public sealed class ProjectRepository
     public string SaveProject(IrisProject project)
     {
         var dir = Path.Combine(ProjectsDir, project.Id);
-        Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, "project.json");
         var updated = project with { UpdatedAtEpochMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
         var json = JsonSerializer.Serialize(updated, StudioJson.Options);
-        File.WriteAllText(file, json);
-        return file;
+
+        _writeLock.Wait();
+        try
+        {
+            Directory.CreateDirectory(dir);
+            WriteTextAtomically(file, json);
+            return file;
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     public async Task<string> SaveProjectAsync(IrisProject project)
     {
         var dir = Path.Combine(ProjectsDir, project.Id);
-        Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, "project.json");
         var updated = project with { UpdatedAtEpochMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
         var json = JsonSerializer.Serialize(updated, StudioJson.Options);
-        await File.WriteAllTextAsync(file, json).ConfigureAwait(false);
-        return file;
+
+        await _writeLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var tmp = file + $".{Guid.NewGuid():N}.tmp";
+            await File.WriteAllTextAsync(tmp, json).ConfigureAwait(false);
+            MoveWithRetry(tmp, file);
+            return file;
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    private static void WriteTextAtomically(string targetFile, string content)
+    {
+        var tmp = targetFile + $".{Guid.NewGuid():N}.tmp";
+        File.WriteAllText(tmp, content);
+        MoveWithRetry(tmp, targetFile);
+    }
+
+    private static void MoveWithRetry(string tmpFile, string targetFile)
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                File.Move(tmpFile, targetFile, overwrite: true);
+                return;
+            }
+            catch (IOException) when (attempt < 4)
+            {
+                Thread.Sleep(25 * (attempt + 1));
+            }
+        }
+        try { if (File.Exists(tmpFile)) File.Delete(tmpFile); } catch { }
     }
 
     public async Task<string> ExportProjectBundleFileAsync(IrisProject project, string targetPath)
@@ -734,6 +780,7 @@ public sealed class EyeLibraryRepository
 
 public sealed class PreferencesStore
 {
+    private readonly object _sync = new();
     private readonly string _filePath;
     private AppPreferencesModel _current;
 
@@ -783,15 +830,20 @@ public sealed class PreferencesStore
 
     private void Persist(AppPreferencesModel model)
     {
-        try
+        lock (_sync)
         {
-            var dir = Path.GetDirectoryName(_filePath);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(_filePath, JsonSerializer.Serialize(model, StudioJson.Options));
-        }
-        catch
-        {
-            // Ignore write lock
+            try
+            {
+                var dir = Path.GetDirectoryName(_filePath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                var tmp = _filePath + $".{Guid.NewGuid():N}.tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(model, StudioJson.Options));
+                File.Move(tmp, _filePath, overwrite: true);
+            }
+            catch
+            {
+                // Ignore transient write lock
+            }
         }
     }
 

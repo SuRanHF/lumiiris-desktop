@@ -1,6 +1,7 @@
 # 璃瞳 · LumiIris Studio（Windows 桌面端）
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Build](https://github.com/SuRanHF/lumiiris-desktop/actions/workflows/build-desktop.yml/badge.svg)](https://github.com/SuRanHF/lumiiris-desktop/actions/workflows/build-desktop.yml)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0--windows-512BD4.svg)](https://dotnet.microsoft.com/)
 [![React 19](https://img.shields.io/badge/WebUI-React%2019%20%2B%20TypeScript-61DAFB.svg)](https://react.dev/)
 [![Release](https://img.shields.io/github/v/release/SuRanHF/lumiiris-desktop-releases?label=Latest%20Release)](https://github.com/SuRanHF/lumiiris-desktop-releases/releases/latest)
@@ -54,12 +55,24 @@
 │   ├── LumiIris.Desktop/     # .NET 10 Windows 桌面宿主、WebView2 桥接、ViewModel 与原生打印服务
 │   └── LumiIris.WebUi/       # React 19 + TypeScript + Tailwind CSS 前端工作台界面
 ├── tests/
-│   └── LumiIris.Core.Tests/  # 108 项 xUnit 自动化单元测试（排版算法、PSD/CMYK 色准、快速批排、留空标号等）
+│   └── LumiIris.Core.Tests/  # 109 项 xUnit 自动化单元测试（排版算法、PSD/CMYK 色准、快速批排、留空标号、并发持久化等）
+├── docs/                     # 架构设计、排版算法、PSD/CMYK 色准与发行协议技术文档
 ├── .github/workflows/        # GitHub Actions 自动构建与测试流水线
+├── CHANGELOG.md              # 完整版本更新日志
 ├── LumiIrisStudio.slnx       # .NET 解决方案文件
 ├── LICENSE                   # GNU General Public License v3.0
-└── run_desktop.bat           # 本地快速启动脚本
+└── run_desktop.bat           # 本地快速启动脚本（首次运行自动构建前端）
 ```
+
+---
+
+## 技术文档
+
+- [01 · 系统架构与模块边界](docs/01_ARCHITECTURE.md)
+- [02 · 物理排版引擎、双层权重与留空标号规范](docs/02_LAYOUT_ENGINE_SPEC.md)
+- [03 · PSD 解析、图层合成与真 CMYK/8 ICC 色彩保真规范](docs/03_PSD_AND_CMYK_COLOR_SPEC.md)
+- [04 · 编译打包、发行通道与更新清单协议](docs/04_RELEASE_AND_UPDATE_SPEC.md)
+- [CHANGELOG · 版本更新日志](CHANGELOG.md)
 
 ---
 
