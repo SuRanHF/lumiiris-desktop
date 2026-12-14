@@ -981,7 +981,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         }
     }
 
-    private async Task ImportProjectFileAsync(string sourcePath)
+    public async Task ImportProjectFileAsync(string sourcePath)
     {
         IsBusy = true;
         StatusMessage = "正在加载工程文件...";

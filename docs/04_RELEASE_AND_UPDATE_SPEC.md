@@ -1,23 +1,34 @@
-# 04 · 编译打包、发行通道与更新清单协议
+# 04 · 单仓双分支全自动发布、安装包构建与更新协议
 
-本文档说明桌面端单文件构建方式、源码仓与发行仓的隔离策略，以及客户端内置更新检查与顶部横栏公告的 JSON 协议格式。
+本文档说明桌面端的 **单仓库双分支全自动 CI/CD 发布体系**、Inno Setup 标准安装包与绿色便携单文件双产物构建方法、Gitee 自动镜像同步机制，以及更新清单与公告协议。
 
-## 1. 源码仓与发行仓隔离设计
+## 1. 单仓库双分支发布架构
 
-| 仓库 | 用途 |
-| :--- | :--- |
-| `SuRanHF/lumiiris-desktop`（本仓库） | PC 桌面端完整开源源码、单元测试、文档与 GitHub Actions CI |
-| `SuRanHF/lumiiris-desktop-releases` | 桌面端独立发行仓库，承载 `desktop-version.json`、`notices.json` 与 GitHub Releases 二进制 `.exe` 附件 |
-| `wanoujj/lumiiris-desktop-releases`（Gitee） | 面向国内用户的 Gitee 主更新检查与公告拉取镜像 |
+日常开发与发布只需维护 **`SuRanHF/lumiiris-desktop`** 这一个主仓库，由 GitHub Actions（`.github/workflows/release-desktop.yml`）全自动完成构建、校验、发版与 Gitee 镜像同步：
 
-桌面端与移动端发行仓库严格隔离，`DesktopUpdateClient.cs` 会拒绝移动端仓库清单，并强制校验远端清单中包含桌面端安装包字段（`.exe` / `.msi` / `.dmg`）。
+| 分支 / 触发方式 | 通道 | 发布目标 | Gitee 自动同步 |
+| :--- | :--- | :--- | :--- |
+| 推送到 **`dev`** 分支 / `v*-beta.*` 标签 / 手动选 `beta` | 测试通道 (`beta`) | 覆盖更新本仓库唯一滚动预发布 **`beta-latest`（Pre-release）**，不刷屏正式版本列表 | 自动同步 `desktop-version.json` / `notices.json` 至 Gitee `wanoujj/lumiiris-desktop-releases` 的 **`dev`** 分支 |
+| 推送正式标签 **`vX.Y.Z`** / 手动选 `official` | 正式通道 (`official`) | 发布本仓库正式 **GitHub Release (`vX.Y.Z`, Latest)**，同步写回 `main` 分支清单 | 自动同步 `desktop-version.json` / `notices.json` / `README.md` 与 `vX.Y.Z` 标签至 Gitee **`main`** 分支 |
 
-## 2. 本地单文件发布命令
+> **如何配置 Gitee 自动同步**：在本仓库 **Settings → Secrets and variables → Actions** 中配置一次 `GITEE_SSH_KEY`（对应 `wanoujj/lumiiris-desktop-releases` 的推送 SSH 私钥）即可；未配置时流水线自动跳过同步步骤，不影响 GitHub Release 发布。
 
-在仓库根目录依次执行前端构建、单元测试与单文件发布：
+## 2. 双发行形态（Setup 标准安装包 + Portable 便携单文件）
+
+每次自动发布同时产出两个 Windows x64 安装产物：
+
+1. **标准安装包 `LumiIrisStudio-v<ver>-win-x64-Setup.exe`（主力推荐）**
+   - 由 `installer/LumiIrisStudio.iss`（Inno Setup 6）封装平铺自包含目录并通过 `LZMA2` 极限压缩而成；
+   - 默认以当前用户权限装入 `%LOCALAPPDATA%\Programs\LumiIrisStudio`（免 UAC 管理员弹窗），固定 `AppId` 支持后续新版原地覆盖升级；
+   - 自动注册桌面快捷方式、开始菜单与 `.lumi` / `.lumiiris` 工程包双击关联；卸载时默认保留 `%APPDATA%\LumiIrisStudio` 中的眼珠库与工程数据；
+   - 运行时无单文件临时目录自解压开销，启动更快且大幅降低安全软件误报。
+2. **便携单文件版 `LumiIrisStudio-v<ver>-win-x64-Portable.exe`**
+   - 免安装压缩单文件版，适合拷贝在 U 盘或打印店电脑上临时双击运行。
+
+## 3. 本地手动编译命令
 
 ```powershell
-# 1. 构建前端 WebUI（产物输出到 src/LumiIris.Desktop/wwwroot）
+# 1. 构建前端 WebUI（输出至 src/LumiIris.Desktop/wwwroot）
 Push-Location src\LumiIris.WebUi
 npm ci
 npm run build
@@ -26,53 +37,34 @@ Pop-Location
 # 2. 运行全量单元测试
 dotnet test LumiIrisStudio.slnx -c Release
 
-# 3. 发布 Windows x64 独立压缩单文件版
+# 3. 发布平铺目录并用 Inno Setup 编译标准安装包
+dotnet publish src\LumiIris.Desktop\LumiIris.Desktop.csproj `
+  -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false `
+  -o publish\win-x64-app
+
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
+  /DAppVersion=1.3.6 `
+  /DSourceDir="$PWD\publish\win-x64-app" `
+  /DOutputDir="$PWD\publish\dist" `
+  installer\LumiIrisStudio.iss
+
+# 4. 发布绿色便携单文件版
 dotnet publish src\LumiIris.Desktop\LumiIris.Desktop.csproj `
   -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true `
   -p:IncludeNativeLibrariesForSelfExtract=true `
   -p:EnableCompressionInSingleFile=true `
-  -o publish\win-x64
+  -o publish\win-x64-portable
 ```
 
-## 3. 版本清单协议（`desktop-version.json`）
+## 4. 版本清单与横栏公告协议
 
-```json
-{
-  "versionCode": 136,
-  "versionName": "1.3.6",
-  "minSupportedVersionCode": 1,
-  "forceUpdate": false,
-  "changelog": "版本更新说明...",
-  "apkUrl": "",
-  "windowsInstallerUrl": "https://github.com/SuRanHF/lumiiris-desktop-releases/releases/download/v1.3.6/LumiIrisStudio-v1.3.6-win-x64.exe",
-  "externalPageUrl": "https://cloud.189.cn/web/share?code=NRfquinUjm6r",
-  "accessCode": "9tv6",
-  "macDmgUrl": "",
-  "sha256": "<64位小写SHA-256>",
-  "fileSizeBytes": 57569587,
-  "publishedAt": "2026-12-14T12:20:00+08:00"
-}
-```
-
-- `versionCode` 推算规则：`Major * 100 + Minor * 10 + Patch`（例如 `1.3.6` 对应 `136`）。
-- 客户端下载安装包完成后会自动执行流式 **SHA-256 校验**，校验失败自动删除损坏文件并中止安装。
-
-## 4. 软件内顶部横栏公告协议（`notices.json`）
-
-```json
-{
-  "notices": [
-    {
-      "id": "desktop_release_136_banner",
-      "title": "v1.3.6 正式版更新",
-      "body": "精简的单行更新摘要（建议总长控制在 65 个汉字以内，避免桌面横栏被截断）",
-      "priority": "NORMAL",
-      "showAsModalOnStartup": false,
-      "publishedAt": "2026-12-14T12:20:00+08:00"
-    }
-  ]
-}
-```
-
-- 每次发布新公告时更新 `id`，旧版客户端拉取后会自动在顶部单行横栏展示最新未读公告，用户点击关闭按钮后将记录至本地 `DismissedNoticeIds`。
+- **`desktop-version.json`**：
+  - `versionCode` 推算规则：`Major * 100 + Minor * 10 + Patch`（如 `1.3.6` 对应 `136`）；
+  - `windowsInstallerUrl` 指向本仓库 Release 的 `Setup.exe`，`fallbackWindowsUrl` 自动填入 `ghfast.top` 国内加速直链（主链路较慢时客户端自动切换重试，同样强制 SHA-256 校验）；
+  - `externalPageUrl` 与 `accessCode` 保留天翼云盘备用下载通道。
+- **`notices.json`**：
+  - 顶部单行横栏公告展示最新未读条目，建议标题 + 正文总字数控制在 65 个汉字以内避免截断。
+- **测试通道体验方式**：
+  - 在软件 **设置 → 开发者自定义更新源** 中将地址改为 `https://gitee.com/wanoujj/lumiiris-desktop-releases/tree/dev` 或 `https://github.com/SuRanHF/lumiiris-desktop/tree/dev`，即可直接检测并一键升级至 `dev` 滚动测试版。

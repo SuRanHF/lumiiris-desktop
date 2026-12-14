@@ -273,6 +273,65 @@ public sealed class UpdateAndPrefsTests
         }
     }
 
+    [Fact]
+    public async Task DesktopUpdateClient_PrefersSetupInstallerOverPortableAndSupportsDevBranchUrls()
+    {
+        var requestedUrls = new List<string>();
+        var handler = new StubHttpHandler(req =>
+        {
+            var url = req.RequestUri!.ToString();
+            requestedUrls.Add(url);
+
+            if (url == "https://gitee.com/wanoujj/lumiiris-desktop-releases/raw/dev/desktop-version.json")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"versionCode":137,"versionName":"1.3.7-dev","windowsInstallerUrl":"https://github.com/SuRanHF/lumiiris-desktop/releases/download/beta-latest/LumiIrisStudio-v1.3.7-dev-win-x64-Setup.exe","fallbackWindowsUrl":"https://ghfast.top/https://github.com/SuRanHF/lumiiris-desktop/releases/download/beta-latest/LumiIrisStudio-v1.3.7-dev-win-x64-Setup.exe"}""",
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            }
+
+            if (url == "https://api.github.com/repos/SuRanHF/lumiiris-desktop/releases/tags/beta-latest")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """
+                        {
+                          "tag_name": "v1.3.7-beta.1",
+                          "name": "璃瞳测试版",
+                          "body": "versionCode: 137",
+                          "assets": [
+                            { "name": "LumiIrisStudio-v1.3.7-dev-win-x64-Portable.exe", "browser_download_url": "https://example.com/portable.exe", "size": 57000000 },
+                            { "name": "LumiIrisStudio-v1.3.7-dev-win-x64-Setup.exe", "browser_download_url": "https://example.com/setup.exe", "size": 46000000 }
+                          ]
+                        }
+                        """,
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var client = new DesktopUpdateClient(new HttpClient(handler));
+
+        // 1. Gitee dev branch URL fetches raw/dev/desktop-version.json first
+        var giteeDev = await client.FetchLatestVersionAsync("https://gitee.com/wanoujj/lumiiris-desktop-releases/tree/dev");
+        Assert.Equal(137, giteeDev.VersionCode);
+        Assert.Contains("Setup.exe", giteeDev.WindowsInstallerUrl);
+
+        // 2. GitHub dev branch falls back to beta-latest release API and prefers Setup.exe over Portable.exe
+        var ghDev = await client.FetchLatestVersionAsync("https://github.com/SuRanHF/lumiiris-desktop/tree/dev");
+        Assert.Equal(137, ghDev.VersionCode);
+        Assert.Equal("https://example.com/setup.exe", ghDev.WindowsInstallerUrl);
+        Assert.Contains(requestedUrls, u => u.Contains("/raw/dev/desktop-version.json"));
+        Assert.Contains(requestedUrls, u => u.EndsWith("/releases/tags/beta-latest"));
+    }
+
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

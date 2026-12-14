@@ -342,14 +342,32 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         IsDownloadingUpdate = true;
         DownloadProgressPercent = 0;
-        UpdateStatusText = $"正在从 Gitee 下载桌面安装包 v{info.VersionName}...";
+        UpdateStatusText = $"正在下载桌面安装包 v{info.VersionName}...";
         try
         {
+            var isSetup = pkgUrl.Contains("Setup", StringComparison.OrdinalIgnoreCase);
             var ext = DesktopStoragePaths.IsMacOs ? ".dmg" : (pkgUrl.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) ? ".msi" : ".exe");
-            var destPath = Path.Combine(DesktopStoragePaths.UpdateDownloadsDir, $"LumiIrisStudio_v{info.VersionName}{ext}");
-            await _updateClient.DownloadFileAsync(pkgUrl, destPath, info.Sha256, pct => DownloadProgressPercent = (int)MathF.Round(pct * 100f));
+            var safeVer = string.Join("_", info.VersionName.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
+            var fileName = isSetup ? $"LumiIrisStudio-v{safeVer}-Setup{ext}" : $"LumiIrisStudio_v{safeVer}{ext}";
+            var destPath = Path.Combine(DesktopStoragePaths.UpdateDownloadsDir, fileName);
 
-            UpdateStatusText = "安装包校验完成，正在启动系统安装程序...";
+            try
+            {
+                await _updateClient.DownloadFileAsync(pkgUrl, destPath, info.Sha256, pct => DownloadProgressPercent = (int)MathF.Round(pct * 100f));
+            }
+            catch when (!DesktopStoragePaths.IsMacOs &&
+                        !string.IsNullOrWhiteSpace(info.FallbackWindowsUrl) &&
+                        !string.Equals(info.FallbackWindowsUrl, pkgUrl, StringComparison.OrdinalIgnoreCase) &&
+                        !DesktopUpdateClient.IsExternalSharePageUrl(info.FallbackWindowsUrl))
+            {
+                DownloadProgressPercent = 0;
+                UpdateStatusText = $"主线路连接较慢，正在自动切换国内高速镜像下载 v{info.VersionName}...";
+                await _updateClient.DownloadFileAsync(info.FallbackWindowsUrl, destPath, info.Sha256, pct => DownloadProgressPercent = (int)MathF.Round(pct * 100f));
+            }
+
+            UpdateStatusText = isSetup
+                ? "安装包 SHA-256 校验通过，正在启动升级安装向导（将自动原地覆盖升级）..."
+                : "安装包校验完成，正在启动新版程序...";
             Process.Start(new ProcessStartInfo { FileName = destPath, UseShellExecute = true });
         }
         catch (Exception ex)

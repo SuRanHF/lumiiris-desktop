@@ -93,14 +93,16 @@ public sealed partial class MainViewModel : ViewModelBase
     partial void OnActiveBannerNoticeChanged(InAppNotice? value) =>
         OnPropertyChanged(nameof(HasBannerNotice));
 
-    public void InitializeOnStartup(bool isDiagnosticLaunch = false)
+    public void InitializeOnStartup(bool isDiagnosticLaunch = false, string? startupProjectFile = null)
     {
-        _ = RunStartupAsync(isDiagnosticLaunch);
+        _ = RunStartupAsync(isDiagnosticLaunch, startupProjectFile);
     }
 
-    private async Task RunStartupAsync(bool isDiagnosticLaunch)
+    private async Task RunStartupAsync(bool isDiagnosticLaunch, string? startupProjectFile)
     {
         await Workspace.InitializeAsync();
+        if (!string.IsNullOrWhiteSpace(startupProjectFile) && File.Exists(startupProjectFile))
+            await Workspace.ImportProjectFileAsync(startupProjectFile);
         await Settings.RefreshSavedProjectsAsync();
 
         if (!isDiagnosticLaunch && DesktopStoragePaths.IsWindows)

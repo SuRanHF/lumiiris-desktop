@@ -1,0 +1,551 @@
+name: Release Desktop (Official & Rolling Dev)
+
+on:
+  push:
+    branches:
+      - dev
+    tags:
+      - 'v*'
+      - 'test-*'
+    paths-ignore:
+      - 'desktop-version.json'
+      - 'notices.json'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: '发布通道：beta（滚动测试版 beta-latest，同步 Gitee dev）或 official（正式版 Latest，同步 Gitee main）'
+        required: true
+        default: 'beta'
+        type: choice
+        options:
+          - beta
+          - official
+      changelog:
+        description: '可选：自定义本次更新说明（留空则自动汇总最近提交）'
+        required: false
+        default: ''
+        type: string
+      banner_body:
+        description: '可选：自定义软件顶部单行横栏公告内容（建议 55 字以内，留空自动生成）'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package-and-release:
+    name: Build Setup & Portable, Publish GitHub & Sync Gitee
+    runs-on: windows-latest
+    timeout-minutes: 35
+    if: "!contains(github.event.head_commit.message, '[skip release]')"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version and release channel
+        id: meta
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [xml]$csproj = Get-Content "src/LumiIris.Desktop/LumiIris.Desktop.csproj" -Raw -Encoding UTF8
+          $ver = ($csproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim()
+          if (-not $ver) { throw "Failed to parse <Version> from src/LumiIris.Desktop/LumiIris.Desktop.csproj" }
+
+          $parts = $ver.Split('.') | ForEach-Object { [int]($_ -replace '[^0-9]', '') }
+          $vMajor = if ($parts.Count -gt 0) { $parts[0] } else { 1 }
+          $vMinor = if ($parts.Count -gt 1) { $parts[1] } else { 0 }
+          $vPatch = if ($parts.Count -gt 2) { $parts[2] } else { 0 }
+          $vCode = $vMajor * 100 + $vMinor * 10 + $vPatch
+
+          if ($env:EVENT_NAME -eq 'workflow_dispatch') {
+            $channel = $env:INPUT_CHANNEL
+          } elseif ($env:REF_TYPE -eq 'tag' -and $env:REF_NAME -notmatch '(^test-|-(beta|alpha|rc|test|dev))') {
+            $channel = 'official'
+          } else {
+            $channel = 'beta'
+          }
+
+          $shaShort = (git rev-parse --short HEAD).Trim()
+          if ($channel -eq 'beta') {
+            $targetBranch = 'dev'
+            $releaseTag = 'beta-latest'
+            $displayVer = "$ver-dev.$shaShort"
+            $setupBase = "LumiIrisStudio-v$ver-dev-win-x64-Setup"
+            $portableName = "LumiIrisStudio-v$ver-dev-win-x64-Portable.exe"
+          } else {
+            $targetBranch = 'main'
+            $releaseTag = "v$ver"
+            $displayVer = $ver
+            $setupBase = "LumiIrisStudio-v$ver-win-x64-Setup"
+            $portableName = "LumiIrisStudio-v$ver-win-x64-Portable.exe"
+          }
+
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version_code=$vCode" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "display_version=$displayVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "channel=$channel" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "target_branch=$targetBranch" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "release_tag=$releaseTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "setup_base=$setupBase" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "setup_name=$setupBase.exe" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "portable_name=$portableName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sha_short=$shaShort" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+          Write-Host "Resolved: channel=$channel, branch=$targetBranch, tag=$releaseTag, ver=$ver (code=$vCode), setup=$setupBase.exe, portable=$portableName"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: src/LumiIris.WebUi/package-lock.json
+
+      - name: Build React WebUI
+        working-directory: src/LumiIris.WebUi
+        run: |
+          npm ci
+          npm run build
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore & Run Full Unit Tests
+        run: |
+          dotnet restore LumiIrisStudio.slnx
+          dotnet test LumiIrisStudio.slnx -c Release --no-restore --verbosity minimal
+
+      - name: Publish App Directory (for Setup Installer) & Single-File Portable EXE
+        shell: pwsh
+        env:
+          PORTABLE_NAME: ${{ steps.meta.outputs.portable_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path "publish/dist" | Out-Null
+
+          # 1. Self-contained directory build (fast startup, zero temp-extraction, wrapped by Inno Setup)
+          dotnet publish src/LumiIris.Desktop/LumiIris.Desktop.csproj `
+            -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=false `
+            -p:DebugType=None -p:DebugSymbols=false `
+            -o publish/win-x64-app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # 2. Compressed single-file portable build (zero-install double-click)
+          dotnet publish src/LumiIris.Desktop/LumiIris.Desktop.csproj `
+            -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=None -p:DebugSymbols=false `
+            -o publish/win-x64-portable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Copy-Item "publish/win-x64-portable/LumiIrisStudio.exe" "publish/dist/$env:PORTABLE_NAME" -Force
+
+      - name: Build Windows Setup Installer (Inno Setup 6)
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          SETUP_BASE: ${{ steps.meta.outputs.setup_base }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc) {
+            $candidates = @(
+              "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+              "C:\Program Files\Inno Setup 6\ISCC.exe"
+            )
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            Write-Host "ISCC.exe not preinstalled, installing Inno Setup via chocolatey..."
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler ISCC.exe not found." }
+
+          $srcDir = (Resolve-Path "publish\win-x64-app").Path
+          $outDir = (Resolve-Path "publish\dist").Path
+          & $iscc `
+            "/DAppVersion=$env:APP_VERSION" `
+            "/DSourceDir=$srcDir" `
+            "/DOutputDir=$outDir" `
+            "/DOutputBaseFilename=$env:SETUP_BASE" `
+            "installer\LumiIrisStudio.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Get-ChildItem "publish/dist" | Format-Table Name, Length
+
+      - name: Generate Release Notes, Checksums, desktop-version.json & notices.json
+        id: manifest
+        shell: pwsh
+        env:
+          REPO: ${{ github.repository }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          DISPLAY_VERSION: ${{ steps.meta.outputs.display_version }}
+          SETUP_NAME: ${{ steps.meta.outputs.setup_name }}
+          PORTABLE_NAME: ${{ steps.meta.outputs.portable_name }}
+          SHA_SHORT: ${{ steps.meta.outputs.sha_short }}
+          INPUT_CHANGELOG: ${{ inputs.changelog }}
+          INPUT_BANNER: ${{ inputs.banner_body }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+
+          $setupPath = Join-Path "publish/dist" $env:SETUP_NAME
+          $portablePath = Join-Path "publish/dist" $env:PORTABLE_NAME
+
+          $setupInfo = Get-Item $setupPath
+          $portableInfo = Get-Item $portablePath
+          $setupSha = (Get-FileHash $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $portableSha = (Get-FileHash $portablePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $setupMb = [Math]::Round($setupInfo.Length / 1MB, 2)
+          $portableMb = [Math]::Round($portableInfo.Length / 1MB, 2)
+
+          $publishedAt = [DateTimeOffset]::UtcNow.ToOffset([TimeSpan]::FromHours(8)).ToString("yyyy-MM-ddTHH:mm:ss+08:00")
+          $setupUrl = "https://github.com/$env:REPO/releases/download/$env:RELEASE_TAG/$env:SETUP_NAME"
+          $setupMirrorUrl = "https://ghfast.top/$setupUrl"
+          $portableUrl = "https://github.com/$env:REPO/releases/download/$env:RELEASE_TAG/$env:PORTABLE_NAME"
+          $portableMirrorUrl = "https://ghfast.top/$portableUrl"
+
+          $recentLogs = @(git log -n 8 --no-merges --pretty=format:"- %s (%h)" | Where-Object { $_ -and $_ -notmatch '\[skip ci\]' })
+          $summaryText = if (-not [string]::IsNullOrWhiteSpace($env:INPUT_CHANGELOG)) {
+            $env:INPUT_CHANGELOG.Trim()
+          } elseif ($recentLogs.Count -gt 0) {
+            ($recentLogs -join "`n")
+          } else {
+            "- 常规性能优化与稳定性提升"
+          }
+
+          if ($env:CHANNEL -eq 'beta') {
+            $releaseTitle = "璃瞳 LumiIris Studio 桌面测试版 (v$env:DISPLAY_VERSION)"
+            $changelog = "璃瞳桌面端 v$env:DISPLAY_VERSION 滚动测试版（CI 自动构建，支持原地覆盖升级）：`n$summaryText`n备用天翼云盘链接：https://cloud.189.cn/web/share?code=NRfquinUjm6r（提取码：9tv6）"
+            $noticeId = "desktop_beta_$($env:VERSION_CODE)_$($env:SHA_SHORT)"
+            $noticeTitle = "v$env:VERSION 测试版更新"
+            $noticeBody = if (-not [string]::IsNullOrWhiteSpace($env:INPUT_BANNER)) {
+              $env:INPUT_BANNER.Trim()
+            } else {
+              "dev 测试版 ($env:SHA_SHORT) 已由 CI 自动构建，提供原地覆盖安装包与便携单文件版"
+            }
+            $releaseLines = @(
+              "## 璃瞳 · LumiIris Studio 桌面滚动测试版 (``v$env:DISPLAY_VERSION`` · ``versionCode: $env:VERSION_CODE``)",
+              "",
+              "> 本预发布对应 ``dev`` 分支，由 GitHub Actions 自动跑完全量单元测试后构建并覆盖更新，不打扰正式版用户。",
+              "",
+              "### 近期改动摘要",
+              $summaryText,
+              "",
+              "### 下载与校验（任选其一）",
+              "| 版本类型 | 文件名 | 大小 | 国内加速下载 |",
+              "| :--- | :--- | :--- | :--- |",
+              "| **标准安装包（推荐，支持原地覆盖升级与 ``.lumi`` 双击关联）** | ``$env:SETUP_NAME`` | **$setupMb MiB** | [ghfast.top 加速]($setupMirrorUrl) |",
+              "| 绿色便携单文件版（免安装双击即用） | ``$env:PORTABLE_NAME`` | **$portableMb MiB** | [ghfast.top 加速]($portableMirrorUrl) |",
+              "",
+              "- **构建提交**：``$env:SHA_SHORT``",
+              "- **安装包 SHA-256**：``$setupSha``",
+              "- **便携版 SHA-256**：``$portableSha``",
+              "- **versionCode**: $env:VERSION_CODE"
+            )
+            $releaseMd = $releaseLines -join "`n"
+          } else {
+            $releaseTitle = "璃瞳 LumiIris Studio Desktop v$env:VERSION"
+            $changelog = "璃瞳桌面端 v$env:VERSION 正式版（提供标准安装包与便携单文件版，支持原地覆盖升级）：`n$summaryText`n备用天翼云盘链接：https://cloud.189.cn/web/share?code=NRfquinUjm6r（提取码：9tv6）"
+            $noticeId = "desktop_release_$($env:VERSION_CODE)_banner"
+            $noticeTitle = "v$env:VERSION 正式版更新"
+            $noticeBody = if (-not [string]::IsNullOrWhiteSpace($env:INPUT_BANNER)) {
+              $env:INPUT_BANNER.Trim()
+            } else {
+              "v$env:VERSION 正式版已发布，提供原地覆盖安装包与最新排版优化，点设置可一键升级"
+            }
+            $releaseLines = @(
+              "## 璃瞳 · LumiIris Studio Desktop ``v$env:VERSION`` 正式版（``versionCode: $env:VERSION_CODE``）",
+              "",
+              "### 更新内容",
+              $summaryText,
+              "",
+              "### 下载与校验（任选其一）",
+              "| 版本类型 | 文件名 | 大小 | 国内加速下载 |",
+              "| :--- | :--- | :--- | :--- |",
+              "| **标准安装包（推荐，免管理员安装、原地覆盖升级、支持双击 ``.lumi`` 工程）** | ``$env:SETUP_NAME`` | **$setupMb MiB** | [ghfast.top 加速]($setupMirrorUrl) |",
+              "| 绿色便携单文件版（U 盘 / 打印店免安装双击即用） | ``$env:PORTABLE_NAME`` | **$portableMb MiB** | [ghfast.top 加速]($portableMirrorUrl) |",
+              "",
+              "- **天翼云盘备用下载**：https://cloud.189.cn/web/share?code=NRfquinUjm6r （提取码：**``9tv6``**）",
+              "- **安装包 SHA-256**：``$setupSha``",
+              "- **便携版 SHA-256**：``$portableSha``",
+              "- **versionCode**: $env:VERSION_CODE"
+            )
+            $releaseMd = $releaseLines -join "`n"
+          }
+
+          $versionObj = [ordered]@{
+            versionCode             = [int]$env:VERSION_CODE
+            versionName             = if ($env:CHANNEL -eq 'beta') { $env:DISPLAY_VERSION } else { $env:VERSION }
+            minSupportedVersionCode = 1
+            forceUpdate             = $false
+            changelog               = $changelog
+            apkUrl                  = ""
+            windowsInstallerUrl     = $setupUrl
+            fallbackWindowsUrl      = $setupMirrorUrl
+            externalPageUrl         = "https://cloud.189.cn/web/share?code=NRfquinUjm6r"
+            accessCode              = "9tv6"
+            macDmgUrl               = ""
+            sha256                  = $setupSha
+            fileSizeBytes           = [long]$setupInfo.Length
+            publishedAt             = $publishedAt
+          }
+
+          $newNotice = [ordered]@{
+            id                   = $noticeId
+            title                = $noticeTitle
+            body                 = $noticeBody
+            priority             = "NORMAL"
+            showAsModalOnStartup = $false
+            publishedAt          = $publishedAt
+          }
+
+          $existingNotices = @()
+          if (Test-Path "notices.json") {
+            try {
+              $old = Get-Content "notices.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+              if ($old.notices) {
+                $existingNotices = @($old.notices | Where-Object { $_.id -ne $noticeId } | Select-Object -First 4)
+              }
+            } catch {}
+          }
+          $noticesObj = [ordered]@{
+            notices = @($newNotice) + $existingNotices
+          }
+
+          $checksums = "$setupSha  $env:SETUP_NAME`n$portableSha  $env:PORTABLE_NAME`n"
+
+          [System.IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP "release_title.txt"), $releaseTitle, $utf8NoBom)
+          [System.IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP "release_notes.md"), $releaseMd + "`n", $utf8NoBom)
+          [System.IO.File]::WriteAllText("publish/dist/desktop-version.json", ($versionObj | ConvertTo-Json -Depth 6) + "`n", $utf8NoBom)
+          [System.IO.File]::WriteAllText("publish/dist/notices.json", ($noticesObj | ConvertTo-Json -Depth 6) + "`n", $utf8NoBom)
+          [System.IO.File]::WriteAllText("publish/dist/SHA256SUMS.txt", $checksums, $utf8NoBom)
+
+          "setup_sha=$setupSha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "portable_sha=$portableSha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "setup_mb=$setupMb" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "portable_mb=$portableMb" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          SETUP_NAME: ${{ steps.meta.outputs.setup_name }}
+          PORTABLE_NAME: ${{ steps.meta.outputs.portable_name }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $title = (Get-Content (Join-Path $env:RUNNER_TEMP "release_title.txt") -Raw -Encoding UTF8).Trim()
+          $notesFile = Join-Path $env:RUNNER_TEMP "release_notes.md"
+          $assets = @(
+            "publish/dist/$env:SETUP_NAME",
+            "publish/dist/$env:PORTABLE_NAME",
+            "publish/dist/desktop-version.json",
+            "publish/dist/SHA256SUMS.txt"
+          )
+
+          if ($env:CHANNEL -eq 'beta') {
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -f beta-latest HEAD
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            git push origin refs/tags/beta-latest --force
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            gh release view beta-latest *> $null
+            $exists = ($LASTEXITCODE -eq 0)
+
+            if ($exists) {
+              $oldAssets = @(gh release view beta-latest --json assets -q '.assets[].name')
+              foreach ($old in $oldAssets) {
+                if ($old -and ($old -like '*.exe' -or $old -eq 'SHA256SUMS.txt' -or $old -eq 'desktop-version.json')) {
+                  gh release delete-asset beta-latest $old --yes
+                }
+              }
+              gh release upload beta-latest @assets --clobber
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              gh release edit beta-latest --prerelease --title $title --notes-file $notesFile
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            } else {
+              gh release create beta-latest @assets --prerelease --title $title --notes-file $notesFile
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          } else {
+            gh release view $env:RELEASE_TAG *> $null
+            $exists = ($LASTEXITCODE -eq 0)
+
+            if ($exists) {
+              gh release upload $env:RELEASE_TAG @assets --clobber
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              gh release edit $env:RELEASE_TAG --latest --prerelease=false --title $title --notes-file $notesFile
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            } else {
+              gh release create $env:RELEASE_TAG @assets --latest --title $title --notes-file $notesFile
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          }
+
+      - name: Update Manifests on Target Branch (dev / main)
+        shell: pwsh
+        env:
+          TARGET_BRANCH: ${{ steps.meta.outputs.target_branch }}
+          DISPLAY_VERSION: ${{ steps.meta.outputs.display_version }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git fetch origin $env:TARGET_BRANCH
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git checkout -B $env:TARGET_BRANCH "origin/$env:TARGET_BRANCH"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Copy-Item "publish/dist/desktop-version.json" "desktop-version.json" -Force
+          Copy-Item "publish/dist/notices.json" "notices.json" -Force
+
+          git add desktop-version.json notices.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "chore(release): update $env:CHANNEL manifests for v$env:DISPLAY_VERSION [skip ci] [skip release]"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            git push origin "HEAD:$env:TARGET_BRANCH"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            Write-Host "No manifest changes to commit on $env:TARGET_BRANCH."
+          }
+
+      - name: Sync Manifests to Gitee Release Mirror (via GITEE_SSH_KEY)
+        shell: pwsh
+        env:
+          GITEE_SSH_KEY: ${{ secrets.GITEE_SSH_KEY }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
+          TARGET_BRANCH: ${{ steps.meta.outputs.target_branch }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          DISPLAY_VERSION: ${{ steps.meta.outputs.display_version }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SETUP_NAME: ${{ steps.meta.outputs.setup_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:GITEE_SSH_KEY)) {
+            Write-Host "GITEE_SSH_KEY secret is not configured; skipping Gitee mirror sync."
+            exit 0
+          }
+
+          $sshDir = Join-Path $env:RUNNER_TEMP "gitee_ssh"
+          New-Item -ItemType Directory -Force -Path $sshDir | Out-Null
+          $keyPath = Join-Path $sshDir "id_gitee"
+          $knownHosts = Join-Path $sshDir "known_hosts"
+
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          $normalizedKey = ($env:GITEE_SSH_KEY -replace "`r`n", "`n").TrimEnd() + "`n"
+          [System.IO.File]::WriteAllText($keyPath, $normalizedKey, $utf8NoBom)
+          icacls $keyPath /inheritance:r /grant:r "$($env:USERNAME):(R)" | Out-Null
+
+          $keyPosix = $keyPath -replace '\\', '/'
+          $knownPosix = $knownHosts -replace '\\', '/'
+          $env:GIT_SSH_COMMAND = "ssh -i `"$keyPosix`" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=`"$knownPosix`""
+
+          $mirrorDir = Join-Path $env:RUNNER_TEMP "gitee_mirror"
+          if (Test-Path $mirrorDir) { Remove-Item -Recurse -Force $mirrorDir }
+
+          git clone git@gitee.com:wanoujj/lumiiris-desktop-releases.git $mirrorDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Push-Location $mirrorDir
+          try {
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+            $branchExists = git ls-remote --heads origin $env:TARGET_BRANCH
+            if ($branchExists) {
+              git checkout -B $env:TARGET_BRANCH "origin/$env:TARGET_BRANCH"
+            } else {
+              git checkout -B $env:TARGET_BRANCH
+            }
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            Copy-Item (Join-Path $env:GITHUB_WORKSPACE "publish/dist/desktop-version.json") "desktop-version.json" -Force
+            Copy-Item (Join-Path $env:GITHUB_WORKSPACE "publish/dist/notices.json") "notices.json" -Force
+
+            if ($env:CHANNEL -eq 'official' -and (Test-Path "README.md")) {
+              $readme = Get-Content "README.md" -Raw -Encoding UTF8
+              $readme = [regex]::Replace($readme, 'LumiIrisStudio-v[0-9]+\.[0-9]+\.[0-9]+[^\s`）)]*\.exe', $env:SETUP_NAME)
+              [System.IO.File]::WriteAllText((Join-Path $mirrorDir "README.md"), $readme, $utf8NoBom)
+              git add README.md
+            }
+
+            git add desktop-version.json notices.json
+            git diff --cached --quiet
+            if ($LASTEXITCODE -ne 0) {
+              git commit -m "chore(release): sync $env:CHANNEL v$env:DISPLAY_VERSION from lumiiris-desktop"
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+
+            git push origin "HEAD:$env:TARGET_BRANCH"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            if ($env:CHANNEL -eq 'official') {
+              git tag -f $env:RELEASE_TAG
+              git push origin "refs/tags/$env:RELEASE_TAG" --force
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+            Write-Host "Successfully synced $env:CHANNEL manifests to Gitee wanoujj/lumiiris-desktop-releases ($env:TARGET_BRANCH)."
+          } finally {
+            Pop-Location
+            Remove-Item -Recurse -Force $sshDir -ErrorAction SilentlyContinue
+            Remove-Item -Recurse -Force $mirrorDir -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload Workflow Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumiiris-desktop-${{ steps.meta.outputs.channel }}-v${{ steps.meta.outputs.version }}
+          path: publish/dist/**
+          retention-days: 14
+
+      - name: Write Job Summary
+        shell: pwsh
+        env:
+          REPO: ${{ github.repository }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          DISPLAY_VERSION: ${{ steps.meta.outputs.display_version }}
+          SETUP_NAME: ${{ steps.meta.outputs.setup_name }}
+          PORTABLE_NAME: ${{ steps.meta.outputs.portable_name }}
+          SETUP_MB: ${{ steps.manifest.outputs.setup_mb }}
+          PORTABLE_MB: ${{ steps.manifest.outputs.portable_mb }}
+          SETUP_SHA: ${{ steps.manifest.outputs.setup_sha }}
+          PORTABLE_SHA: ${{ steps.manifest.outputs.portable_sha }}
+        run: |
+          $summaryLines = @(
+            "### 璃瞳 · LumiIris Studio 桌面端自动发布完成 (``$env:CHANNEL`` · ``v$env:DISPLAY_VERSION``)",
+            "",
+            "- **GitHub Release**：https://github.com/$env:REPO/releases/tag/$env:RELEASE_TAG",
+            "- **标准安装包**：``$env:SETUP_NAME`` (``$env:SETUP_MB MiB``, SHA-256: ``$env:SETUP_SHA``)",
+            "- **便携单文件版**：``$env:PORTABLE_NAME`` (``$env:PORTABLE_MB MiB``, SHA-256: ``$env:PORTABLE_SHA``)"
+          )
+          ($summaryLines -join "`n") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8

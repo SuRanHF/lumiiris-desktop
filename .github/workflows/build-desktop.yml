@@ -1,16 +1,26 @@
-name: Build LumiIris Studio Desktop (.NET 10)
+name: Build & Test Desktop CI (.NET 10)
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
-    tags: [ 'v*' ]
+    branches: [ main, dev ]
+    paths-ignore:
+      - 'desktop-version.json'
+      - 'notices.json'
+      - 'docs/**'
+      - '*.md'
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, dev ]
+
+concurrency:
+  group: ci-desktop-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  test-and-publish:
+  build-and-test:
+    name: Build WebUI & Run Unit Tests
     runs-on: windows-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -34,22 +44,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Restore & Test
+      - name: Restore & Run Unit Tests
         run: |
           dotnet restore LumiIrisStudio.slnx
           dotnet test LumiIrisStudio.slnx -c Release --no-restore --verbosity normal
-
-      - name: Publish Single-File Desktop App (win-x64)
-        run: >
-          dotnet publish src/LumiIris.Desktop/LumiIris.Desktop.csproj
-          -c Release -r win-x64 --self-contained true
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true
-          -o publish/win-x64
-
-      - name: Upload Desktop Bundle Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: lumiiris-desktop-win-x64
-          path: publish/win-x64/**

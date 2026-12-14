@@ -35,15 +35,24 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         var isDiagnostic = args.Any(a => string.Equals(a, "--diagnostic", StringComparison.OrdinalIgnoreCase));
         string? captureDir = null;
-        for (var i = 0; i < args.Length - 1; i++)
+        string? startupProjectFile = null;
+        for (var i = 0; i < args.Length; i++)
         {
-            if (string.Equals(args[i], "--capture-themes", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(args[i], "--capture-themes", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
             {
                 captureDir = args[i + 1];
                 isDiagnostic = true;
-                break;
+                i++;
+                continue;
+            }
+            if (!args[i].StartsWith("--", StringComparison.Ordinal) &&
+                (args[i].EndsWith(".lumi", StringComparison.OrdinalIgnoreCase) ||
+                 args[i].EndsWith(".lumiiris", StringComparison.OrdinalIgnoreCase)) &&
+                File.Exists(args[i]))
+            {
+                startupProjectFile = Path.GetFullPath(args[i]);
             }
         }
-        Application.Run(new MainForm(isDiagnostic, captureDir));
+        Application.Run(new MainForm(isDiagnostic, captureDir, startupProjectFile));
     }
 }

@@ -4,7 +4,7 @@
 [![Build](https://github.com/SuRanHF/lumiiris-desktop/actions/workflows/build-desktop.yml/badge.svg)](https://github.com/SuRanHF/lumiiris-desktop/actions/workflows/build-desktop.yml)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0--windows-512BD4.svg)](https://dotnet.microsoft.com/)
 [![React 19](https://img.shields.io/badge/WebUI-React%2019%20%2B%20TypeScript-61DAFB.svg)](https://react.dev/)
-[![Release](https://img.shields.io/github/v/release/SuRanHF/lumiiris-desktop-releases?label=Latest%20Release)](https://github.com/SuRanHF/lumiiris-desktop-releases/releases/latest)
+[![Release](https://img.shields.io/github/v/release/SuRanHF/lumiiris-desktop?label=Latest%20Release)](https://github.com/SuRanHF/lumiiris-desktop/releases)
 
 专为 BJD 娃眼作者、工作室与实体打印生产打造的 **高精度物理排版与展示色卡桌面工作台**。  
 基于 **.NET 10 + WebView2 + React 19 + TypeScript + Tailwind CSS + SkiaSharp** 构建，所有排版与裁切计算严格采用 **真实物理毫米（mm）** 作为内部规范单位，支持从 PSD / 多眼图鉴导入、光学折射缩印补偿、同心眼底生成、快速多尺寸批排到真 CMYK/8 分层 PSD 与 1:1 矢量 PDF 导出的全链路生产。
@@ -13,10 +13,10 @@
 
 ## 下载安装包（普通用户免编译）
 
-如果你只是想直接使用软件，无需配置开发环境，可直接下载免安装单文件版（`.exe`）：
+如果你只是想直接使用软件，无需配置开发环境，提供 **标准安装包（推荐，支持原地覆盖升级与双击 `.lumi` 工程）** 与 **便携单文件版（免安装双击即用）**：
 
-- **GitHub Releases（直连）**：[SuRanHF/lumiiris-desktop-releases](https://github.com/SuRanHF/lumiiris-desktop-releases/releases/latest)
-- **Gitee 国内发布通道**：[wanoujj/lumiiris-desktop-releases](https://gitee.com/wanoujj/lumiiris-desktop-releases)
+- **GitHub Releases（正式版 & `dev` 滚动测试版）**：[SuRanHF/lumiiris-desktop/releases](https://github.com/SuRanHF/lumiiris-desktop/releases)
+- **Gitee 国内更新通道**：[wanoujj/lumiiris-desktop-releases](https://gitee.com/wanoujj/lumiiris-desktop-releases)
 - **天翼云盘备用下载**：[点击打开网盘分享](https://cloud.189.cn/web/share?code=NRfquinUjm6r)（提取码：`9tv6`）
 
 ---
@@ -55,9 +55,11 @@
 │   ├── LumiIris.Desktop/     # .NET 10 Windows 桌面宿主、WebView2 桥接、ViewModel 与原生打印服务
 │   └── LumiIris.WebUi/       # React 19 + TypeScript + Tailwind CSS 前端工作台界面
 ├── tests/
-│   └── LumiIris.Core.Tests/  # 109 项 xUnit 自动化单元测试（排版算法、PSD/CMYK 色准、快速批排、留空标号、并发持久化等）
-├── docs/                     # 架构设计、排版算法、PSD/CMYK 色准与发行协议技术文档
-├── .github/workflows/        # GitHub Actions 自动构建与测试流水线
+│   └── LumiIris.Core.Tests/  # 110 项 xUnit 自动化单元测试（排版算法、PSD/CMYK 色准、快速批排、留空标号、并发持久化、双通道更新等）
+├── installer/
+│   └── LumiIrisStudio.iss    # Inno Setup 6 Windows 标准安装包脚本（原地覆盖升级 + .lumi 工程关联）
+├── docs/                     # 架构设计、排版算法、PSD/CMYK 色准与单仓双分支发布文档
+├── .github/workflows/        # CI 测试流水线 + dev/main 双通道全自动打包与 Gitee 同步发布流水线
 ├── CHANGELOG.md              # 完整版本更新日志
 ├── LumiIrisStudio.slnx       # .NET 解决方案文件
 ├── LICENSE                   # GNU General Public License v3.0

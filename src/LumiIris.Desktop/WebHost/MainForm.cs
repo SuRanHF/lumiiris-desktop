@@ -32,6 +32,7 @@ public sealed class MainForm : Form
     private WebView2 _webView;
     private readonly bool _diagnosticLaunch;
     private readonly string? _captureThemesDir;
+    private readonly string? _startupProjectFile;
     private readonly string? _tempCaptureRoot;
     private bool _closingSaved;
 
@@ -75,10 +76,11 @@ public sealed class MainForm : Form
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-    public MainForm(bool diagnosticLaunch = false, string? captureThemesDir = null)
+    public MainForm(bool diagnosticLaunch = false, string? captureThemesDir = null, string? startupProjectFile = null)
     {
         _diagnosticLaunch = diagnosticLaunch;
         _captureThemesDir = captureThemesDir;
+        _startupProjectFile = startupProjectFile;
 
         Text = "璃瞳 · LumiIris Studio";
         StartPosition = FormStartPosition.CenterScreen;
@@ -312,7 +314,7 @@ public sealed class MainForm : Form
             cw.Navigate($"{WebBridgeController.AppOrigin}/index.html");
             Program.LogStartup("WebView2 Ready");
 
-            _mainVm.InitializeOnStartup(_diagnosticLaunch);
+            _mainVm.InitializeOnStartup(_diagnosticLaunch, _startupProjectFile);
 
             if (!string.IsNullOrWhiteSpace(_captureThemesDir))
             {

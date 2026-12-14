@@ -96,7 +96,10 @@ public sealed class DesktopUpdateClient : IDisposable
             if (gitee != null)
             {
                 // Default Gitee primary probe only; never silently hijack to GitHub repo.
-                foreach (var branch in new[] { "main", "master" })
+                var giteeBranches = string.IsNullOrWhiteSpace(gitee.Value.Branch)
+                    ? new[] { "main", "master" }
+                    : new[] { gitee.Value.Branch, "main", "master" }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                foreach (var branch in giteeBranches)
                 {
                     try
                     {
@@ -130,7 +133,7 @@ public sealed class DesktopUpdateClient : IDisposable
 
             if (gh != null)
             {
-                var (ghOk, ghErr) = await ProbeGitHubRepoAsync(gh.Value.Owner, gh.Value.Repo);
+                var (ghOk, ghErr) = await ProbeGitHubRepoAsync(gh.Value.Owner, gh.Value.Repo, gh.Value.Branch);
                 if (ghOk)
                     LastResolvedWebUrl = $"https://github.com/{gh.Value.Owner}/{gh.Value.Repo}/releases";
                 return (ghOk, sw.ElapsedMilliseconds, ghErr);
@@ -153,9 +156,12 @@ public sealed class DesktopUpdateClient : IDisposable
         }
     }
 
-    private async Task<(bool Ok, string? Error)> ProbeGitHubRepoAsync(string owner, string repo)
+    private async Task<(bool Ok, string? Error)> ProbeGitHubRepoAsync(string owner, string repo, string? preferredBranch = null)
     {
-        foreach (var branch in new[] { "main", "master" })
+        var branches = string.IsNullOrWhiteSpace(preferredBranch)
+            ? new[] { "main", "master" }
+            : new[] { preferredBranch, "main", "master" }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach (var branch in branches)
         {
             try
             {
@@ -190,7 +196,7 @@ public sealed class DesktopUpdateClient : IDisposable
         if (gitee != null)
         {
             // Strict Gitee-first policy: do NOT silently fall back to GitHub repo; surface link fallback on failure.
-            var infoGitee = await FetchFromGiteeAsync(gitee.Value.Owner, gitee.Value.Repo);
+            var infoGitee = await FetchFromGiteeAsync(gitee.Value.Owner, gitee.Value.Repo, gitee.Value.Branch);
             LastResolvedWebUrl = $"https://gitee.com/{gitee.Value.Owner}/{gitee.Value.Repo}/releases";
             return infoGitee;
         }
@@ -198,7 +204,7 @@ public sealed class DesktopUpdateClient : IDisposable
         var gh = ParseGitHubRepo(clean);
         if (gh != null)
         {
-            var infoGh = await FetchFromGitHubAsync(gh.Value.Owner, gh.Value.Repo);
+            var infoGh = await FetchFromGitHubAsync(gh.Value.Owner, gh.Value.Repo, gh.Value.Branch);
             LastResolvedWebUrl = $"https://github.com/{gh.Value.Owner}/{gh.Value.Repo}/releases";
             return infoGh;
         }
@@ -283,10 +289,13 @@ public sealed class DesktopUpdateClient : IDisposable
         return destFile;
     }
 
-    private async Task<AppVersionInfo> FetchFromGiteeAsync(string owner, string repo)
+    private async Task<AppVersionInfo> FetchFromGiteeAsync(string owner, string repo, string? preferredBranch = null)
     {
+        var branches = string.IsNullOrWhiteSpace(preferredBranch)
+            ? new[] { "main", "master" }
+            : new[] { preferredBranch, "main", "master" }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         foreach (var fileName in DesktopManifestFiles)
-        foreach (var branch in new[] { "main", "master" })
+        foreach (var branch in branches)
         {
             var rawUrl = $"https://gitee.com/{owner}/{repo}/raw/{branch}/{fileName}";
             try
@@ -318,9 +327,12 @@ public sealed class DesktopUpdateClient : IDisposable
         return MapReleaseDto(rel, "Gitee");
     }
 
-    private async Task<AppVersionInfo> FetchFromGitHubAsync(string owner, string repo)
+    private async Task<AppVersionInfo> FetchFromGitHubAsync(string owner, string repo, string? preferredBranch = null)
     {
-        foreach (var branch in new[] { "main", "master" })
+        var branches = string.IsNullOrWhiteSpace(preferredBranch)
+            ? new[] { "main", "master" }
+            : new[] { preferredBranch, "main", "master" }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach (var branch in branches)
         foreach (var fileName in DesktopManifestFiles)
         {
             var rawUrl = $"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{fileName}";
@@ -343,9 +355,12 @@ public sealed class DesktopUpdateClient : IDisposable
             }
         }
 
+        var releaseManifestUrl = string.Equals(preferredBranch, "dev", StringComparison.OrdinalIgnoreCase)
+            ? $"https://github.com/{owner}/{repo}/releases/download/beta-latest/desktop-version.json"
+            : $"https://github.com/{owner}/{repo}/releases/latest/download/desktop-version.json";
         try
         {
-            using var relManifestResp = await _http.GetAsync($"https://github.com/{owner}/{repo}/releases/latest/download/desktop-version.json");
+            using var relManifestResp = await _http.GetAsync(releaseManifestUrl);
             if (relManifestResp.IsSuccessStatusCode)
             {
                 var body = await relManifestResp.Content.ReadAsStringAsync();
@@ -358,7 +373,10 @@ public sealed class DesktopUpdateClient : IDisposable
         }
         catch { }
 
-        using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{owner}/{repo}/releases/latest");
+        var releaseApiUrl = string.Equals(preferredBranch, "dev", StringComparison.OrdinalIgnoreCase)
+            ? $"https://api.github.com/repos/{owner}/{repo}/releases/tags/beta-latest"
+            : $"https://api.github.com/repos/{owner}/{repo}/releases/latest";
+        using var req = new HttpRequestMessage(HttpMethod.Get, releaseApiUrl);
         req.Headers.Accept.ParseAdd("application/vnd.github+json");
         using var apiResp = await _http.SendAsync(req);
         apiResp.EnsureSuccessStatusCode();
@@ -379,8 +397,10 @@ public sealed class DesktopUpdateClient : IDisposable
     {
         var assets = rel.Assets ?? Array.Empty<GitHubAssetDto>();
         var winAsset = assets.FirstOrDefault(a =>
-            a.Name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) ||
-            a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+                           a.Name.EndsWith("-Setup.exe", StringComparison.OrdinalIgnoreCase) ||
+                           a.Name.EndsWith("Setup.exe", StringComparison.OrdinalIgnoreCase))
+                       ?? assets.FirstOrDefault(a => a.Name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
+                       ?? assets.FirstOrDefault(a => a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
         var macAsset = assets.FirstOrDefault(a => a.Name.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase));
         var primary = winAsset ?? macAsset
             ?? throw new InvalidOperationException($"{sourceLabel} Release 暂未挂载桌面安装包 (.exe / .msi / .dmg)");
@@ -416,7 +436,10 @@ public sealed class DesktopUpdateClient : IDisposable
         var gitee = ParseGiteeRepo(clean);
         if (gitee != null)
         {
-            foreach (var branch in new[] { "main", "master" })
+            var giteeBranches = string.IsNullOrWhiteSpace(gitee.Value.Branch)
+                ? new[] { "main", "master" }
+                : new[] { gitee.Value.Branch, "main", "master" }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            foreach (var branch in giteeBranches)
             {
                 try
                 {
@@ -436,7 +459,10 @@ public sealed class DesktopUpdateClient : IDisposable
         var ghRepo = ParseGitHubRepo(clean);
         if (ghRepo != null)
         {
-            foreach (var branch in new[] { "main", "master" })
+            var ghBranches = string.IsNullOrWhiteSpace(ghRepo.Value.Branch)
+                ? new[] { "main", "master" }
+                : new[] { ghRepo.Value.Branch, "main", "master" }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            foreach (var branch in ghBranches)
             {
                 try
                 {
@@ -463,16 +489,20 @@ public sealed class DesktopUpdateClient : IDisposable
         return trimmed;
     }
 
-    private static (string Owner, string Repo)? ParseGiteeRepo(string cleanUrl)
+    private static (string Owner, string Repo, string? Branch)? ParseGiteeRepo(string cleanUrl)
     {
-        var m = Regex.Match(cleanUrl, @"^https?://gitee\.com/([^/]+)/([^/?#]+?)(?:\.git)?(?:/.*)?$", RegexOptions.IgnoreCase);
-        return m.Success ? (m.Groups[1].Value, m.Groups[2].Value) : null;
+        var m = Regex.Match(cleanUrl, @"^https?://gitee\.com/([^/]+)/([^/?#]+?)(?:\.git)?(?:/(?:tree|raw|blob)/([^/?#]+))?(?:/.*)?$", RegexOptions.IgnoreCase);
+        return m.Success
+            ? (m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Success ? m.Groups[3].Value : null)
+            : null;
     }
 
-    private static (string Owner, string Repo)? ParseGitHubRepo(string cleanUrl)
+    private static (string Owner, string Repo, string? Branch)? ParseGitHubRepo(string cleanUrl)
     {
-        var m = Regex.Match(cleanUrl, @"^https?://github\.com/([^/]+)/([^/?#]+?)(?:\.git)?(?:/.*)?$", RegexOptions.IgnoreCase);
-        return m.Success ? (m.Groups[1].Value, m.Groups[2].Value) : null;
+        var m = Regex.Match(cleanUrl, @"^https?://github\.com/([^/]+)/([^/?#]+?)(?:\.git)?(?:/(?:tree|raw|blob)/([^/?#]+))?(?:/.*)?$", RegexOptions.IgnoreCase);
+        return m.Success
+            ? (m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Success ? m.Groups[3].Value : null)
+            : null;
     }
 
     public void Dispose()
