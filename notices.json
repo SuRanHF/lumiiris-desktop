@@ -1,0 +1,12 @@
+{
+  "notices": [
+    {
+      "id": "desktop_beta_136_d92e613",
+      "title": "v1.3.6 测试版更新",
+      "body": "dev 测试版 (d92e613) 已由 CI 自动构建，提供原地覆盖安装包与便携单文件版",
+      "priority": "NORMAL",
+      "showAsModalOnStartup": false,
+      "publishedAt": "2026-12-14T16:30:31+08:00"
+    }
+  ]
+}

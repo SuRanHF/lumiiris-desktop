@@ -1,0 +1,16 @@
+{
+  "versionCode": 136,
+  "versionName": "1.3.6-dev.d92e613",
+  "minSupportedVersionCode": 1,
+  "forceUpdate": false,
+  "changelog": "璃瞳桌面端 v1.3.6-dev.d92e613 滚动测试版（CI 自动构建，支持原地覆盖升级）：\n- feat(release,installer): add Inno Setup installer, .lumi launch assoc, and dev/main auto-release with Gitee sync (d92e613)\n- fix(storage,ci): serialize atomic project saves to prevent CI file-lock race and add architecture/spec docs (e8fb227)\n- feat: initial open-source release v1.3.6 (GPL-3.0) (9475651)\n备用天翼云盘链接：https://cloud.189.cn/web/share?code=NRfquinUjm6r（提取码：9tv6）",
+  "apkUrl": "",
+  "windowsInstallerUrl": "https://github.com/SuRanHF/lumiiris-desktop/releases/download/beta-latest/LumiIrisStudio-v1.3.6-dev-win-x64-Setup.exe",
+  "fallbackWindowsUrl": "https://ghfast.top/https://github.com/SuRanHF/lumiiris-desktop/releases/download/beta-latest/LumiIrisStudio-v1.3.6-dev-win-x64-Setup.exe",
+  "externalPageUrl": "https://cloud.189.cn/web/share?code=NRfquinUjm6r",
+  "accessCode": "9tv6",
+  "macDmgUrl": "",
+  "sha256": "8500b543d59fb954e8a393305ccc9d6cd43b650c418551f64e43ca4de09fa4e2",
+  "fileSizeBytes": 53916047,
+  "publishedAt": "2026-12-14T16:30:31+08:00"
+}
